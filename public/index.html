@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portfolio Viewer - Wealth Management</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <h1>📊 Portfolio Viewer</h1>
+            <p class="subtitle">Gestion de Patrimoine Simplifiée</p>
+        </header>
+
+        <!-- Section: Liste des portfolios -->
+        <section id="portfolios-section">
+            <h2>Vos Portfolios</h2>
+            <div id="portfolios-list" class="portfolios-grid">
+                <!-- Les cards de portfolios seront insérées ici via JS -->
+            </div>
+        </section>
+
+        <!-- Section: Détails du portfolio sélectionné -->
+        <section id="details-section" style="display: none;">
+            <div class="details-header">
+                <button id="back-btn" class="btn-back">← Retour</button>
+                <h2 id="portfolio-name">Portfolio</h2>
+            </div>
+
+            <div class="details-grid">
+                <!-- Info générale -->
+                <div class="info-card">
+                    <h3>Informations Générales</h3>
+                    <div class="info-item">
+                        <span class="label">Stratégie:</span>
+                        <span id="portfolio-strategy">-</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">Valeur Totale:</span>
+                        <span id="portfolio-value" class="value-highlight">-</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">Devise:</span>
+                        <span id="portfolio-currency">-</span>
+                    </div>
+                </div>
+
+                <!-- Allocation -->
+                <div class="info-card">
+                    <h3>Allocation d'Actifs</h3>
+                    <div id="allocation-content">
+                        <!-- L'allocation sera insérée ici -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Positions -->
+            <div class="positions-card">
+                <h3>Positions</h3>
+                <div class="table-wrapper">
+                    <table id="positions-table">
+                        <thead>
+                            <tr>
+                                <th>Actif</th>
+                                <th>Classe</th>
+                                <th>Quantité</th>
+                                <th>Valeur</th>
+                            </tr>
+                        </thead>
+                        <tbody id="positions-tbody">
+                            <!-- Les positions seront insérées ici -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer>
+            <p>Développé avec Claude Code + MCP Database</p>
+        </footer>
+    </div>
+
+    <script>
+        // ============================================
+        // Configuration de l'API
+        // ============================================
+        const API_BASE = 'http://localhost:3000/api';
+
+        // ============================================
+        // Chargement initial: Liste des portfolios
+        // ============================================
+        async function loadPortfolios() {
+            try {
+                const response = await fetch(`${API_BASE}/portfolios`);
+                const portfolios = await response.json();
+
+                const container = document.getElementById('portfolios-list');
+                container.innerHTML = '';
+
+                portfolios.forEach(portfolio => {
+                    const card = createPortfolioCard(portfolio);
+                    container.appendChild(card);
+                });
+            } catch (error) {
+                console.error('Erreur lors du chargement des portfolios:', error);
+                alert('Impossible de charger les portfolios. Vérifiez que le serveur est lancé.');
+            }
+        }
+
+        // Créer une card pour un portfolio
+        function createPortfolioCard(portfolio) {
+            const card = document.createElement('div');
+            card.className = 'portfolio-card';
+            card.onclick = () => loadPortfolioDetails(portfolio.id);
+
+            card.innerHTML = `
+                <div class="card-header">
+                    <h3>${portfolio.name}</h3>
+                    <span class="badge">${portfolio.positionsCount} positions</span>
+                </div>
+                <p class="strategy">${portfolio.strategy}</p>
+                <p class="value">${formatCurrency(portfolio.totalValue, portfolio.currency)}</p>
+            `;
+
+            return card;
+        }
+
+        // ============================================
+        // Affichage des détails d'un portfolio
+        // ============================================
+        async function loadPortfolioDetails(portfolioId) {
+            try {
+                // Chargement des détails
+                const [detailsResponse, allocationResponse] = await Promise.all([
+                    fetch(`${API_BASE}/portfolio/${portfolioId}`),
+                    fetch(`${API_BASE}/allocation/${portfolioId}`)
+                ]);
+
+                const portfolio = await detailsResponse.json();
+                const allocation = await allocationResponse.json();
+
+                // Afficher la section détails
+                document.getElementById('portfolios-section').style.display = 'none';
+                document.getElementById('details-section').style.display = 'block';
+
+                // Remplir les informations
+                document.getElementById('portfolio-name').textContent = portfolio.name;
+                document.getElementById('portfolio-strategy').textContent = portfolio.strategy;
+                document.getElementById('portfolio-value').textContent = formatCurrency(portfolio.totalValue, portfolio.currency);
+                document.getElementById('portfolio-currency').textContent = portfolio.currency;
+
+                // Afficher l'allocation
+                displayAllocation(allocation.allocation);
+
+                // Afficher les positions
+                displayPositions(portfolio.positions, portfolio.currency);
+
+            } catch (error) {
+                console.error('Erreur lors du chargement des détails:', error);
+                alert('Impossible de charger les détails du portfolio.');
+            }
+        }
+
+        // Afficher l'allocation d'actifs
+        function displayAllocation(allocation) {
+            const container = document.getElementById('allocation-content');
+            container.innerHTML = '';
+
+            Object.entries(allocation).forEach(([assetClass, data]) => {
+                const item = document.createElement('div');
+                item.className = 'allocation-item';
+                item.innerHTML = `
+                    <div class="allocation-bar-container">
+                        <div class="allocation-bar" style="width: ${data.percentage}%"></div>
+                    </div>
+                    <div class="allocation-info">
+                        <span class="allocation-label">${assetClass}</span>
+                        <span class="allocation-percentage">${data.percentage}%</span>
+                    </div>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // Afficher les positions dans le tableau
+        function displayPositions(positions, currency) {
+            const tbody = document.getElementById('positions-tbody');
+            tbody.innerHTML = '';
+
+            positions.forEach(position => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${position.name}</td>
+                    <td><span class="asset-class-badge ${position.assetClass.toLowerCase()}">${position.assetClass}</span></td>
+                    <td>${position.quantity}</td>
+                    <td class="value-cell">${formatCurrency(position.value, currency)}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        // ============================================
+        // Navigation
+        // ============================================
+        document.getElementById('back-btn').addEventListener('click', () => {
+            document.getElementById('details-section').style.display = 'none';
+            document.getElementById('portfolios-section').style.display = 'block';
+        });
+
+        // ============================================
+        // Utilitaires
+        // ============================================
+        function formatCurrency(value, currency) {
+            return new Intl.NumberFormat('fr-FR', {
+                style: 'currency',
+                currency: currency
+            }).format(value);
+        }
+
+        // ============================================
+        // Initialisation
+        // ============================================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadPortfolios();
+        });
+    </script>
+</body>
+</html>
